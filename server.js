@@ -41,29 +41,64 @@ function getClientIp(req) {
   return ip;
 }
 
+// ---------- Helper: reverse-geocode GPS lat/lon into city/state (free, no API key) ----------
+async function reverseGeocode(lat, lon) {
+  const response = await fetch(
+    `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`,
+    { headers: { 'User-Agent': 'location-tracker-app' } } // Nominatim requires a User-Agent
+  );
+  const data = await response.json();
+  const addr = data.address || {};
+  return {
+    country: addr.country || 'Unknown',
+    state: addr.state || 'Unknown',
+    city: addr.city || addr.town || addr.village || addr.suburb || 'Unknown',
+  };
+}
+
 // ---------- Route: call this whenever a visitor loads a page / views a product ----------
-// Example: fetch('/track', { method: 'POST', body: JSON.stringify({ product: 'Product A' }) })
+// Example: fetch('/track', { method: 'POST', body: JSON.stringify({ product: 'Product A', lat, lon }) })
 app.post('/track', async (req, res) => {
   try {
     const ip = getClientIp(req);
-    const { product } = req.body || {};
+    const { product, lat, lon } = req.body || {};
 
-    // Skip geolocation for local testing (localhost has no location)
-    let locationData = { status: 'success', country: 'Unknown', regionName: 'Unknown', city: 'Unknown' };
+    let locationInfo;
+    let source;
 
-    if (ip && ip !== '127.0.0.1' && ip !== '::1') {
+    if (lat && lon) {
+      // GPS coordinates were sent by the browser (user allowed permission) — most accurate
+      try {
+        locationInfo = await reverseGeocode(lat, lon);
+        source = 'GPS';
+      } catch {
+        locationInfo = { country: 'Unknown', state: 'Unknown', city: 'Unknown' };
+        source = 'GPS (lookup failed)';
+      }
+    } else if (ip && ip !== '127.0.0.1' && ip !== '::1') {
+      // Fallback: approximate location from IP address
       const response = await fetch(`http://ip-api.com/json/${ip}`);
-      locationData = await response.json();
+      const ipData = await response.json();
+      locationInfo = {
+        country: ipData.country || 'Unknown',
+        state: ipData.regionName || 'Unknown',
+        city: ipData.city || 'Unknown',
+      };
+      source = 'IP (approx)';
+    } else {
+      locationInfo = { country: 'Unknown', state: 'Unknown', city: 'Unknown' };
+      source = 'Unknown';
     }
 
     const visits = loadVisits();
     visits.push({
       ip,
-      country: locationData.country || 'Unknown',
-      state: locationData.regionName || 'Unknown',
-      city: locationData.city || 'Unknown',
-      lat: locationData.lat || null,   // এলাকা-ভিত্তিক অতিরিক্ত precision (ম্যাপে প্লট করতে কাজে লাগবে)
-      lon: locationData.lon || null,
+      country: locationInfo.country,
+      state: locationInfo.state,
+      city: locationInfo.city,
+      lat: lat || null,
+      lon: lon || null,
+      source,              // 'GPS' হলে খুব নির্ভুল, 'IP (approx)' হলে আনুমানিক
       product: product || null,
       timestamp: new Date().toISOString(),
     });
