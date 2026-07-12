@@ -1,0 +1,12 @@
+{
+  "name": "location-tracker",
+  "version": "1.0.0",
+  "description": "Simple visitor location tracker for business analytics",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
