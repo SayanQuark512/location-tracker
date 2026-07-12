@@ -11,7 +11,7 @@ app.use(express.static('public'));
 
 // ---------- CORS: allow requests from your GitHub Pages site (or any origin) ----------
 app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*'); // চাইলে '*' এর বদলে তোমার নির্দিষ্ট GitHub Pages URL দিতে পারো, যেমন 'https://yourusername.github.io'
+  res.header('Access-Control-Allow-Origin', '*');
   res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.sendStatus(200);
@@ -36,7 +36,6 @@ function saveVisits(visits) {
 function getClientIp(req) {
   const forwarded = req.headers['x-forwarded-for'];
   let ip = forwarded ? forwarded.split(',')[0].trim() : req.socket.remoteAddress;
-  // clean IPv6-mapped IPv4 addresses like ::ffff:1.2.3.4
   if (ip && ip.startsWith('::ffff:')) ip = ip.substring(7);
   return ip;
 }
@@ -45,7 +44,7 @@ function getClientIp(req) {
 async function reverseGeocode(lat, lon) {
   const response = await fetch(
     `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`,
-    { headers: { 'User-Agent': 'location-tracker-app' } } // Nominatim requires a User-Agent
+    { headers: { 'User-Agent': 'location-tracker-app' } }
   );
   const data = await response.json();
   const addr = data.address || {};
@@ -57,7 +56,6 @@ async function reverseGeocode(lat, lon) {
 }
 
 // ---------- Route: call this whenever a visitor loads a page / views a product ----------
-// Example: fetch('/track', { method: 'POST', body: JSON.stringify({ product: 'Product A', lat, lon }) })
 app.post('/track', async (req, res) => {
   try {
     const ip = getClientIp(req);
@@ -67,7 +65,6 @@ app.post('/track', async (req, res) => {
     let source;
 
     if (lat && lon) {
-      // GPS coordinates were sent by the browser (user allowed permission) — most accurate
       try {
         locationInfo = await reverseGeocode(lat, lon);
         locationInfo.connectionType = 'N/A (GPS is accurate regardless)';
@@ -77,14 +74,14 @@ app.post('/track', async (req, res) => {
         source = 'GPS (lookup failed)';
       }
     } else if (ip && ip !== '127.0.0.1' && ip !== '::1') {
-      // Fallback: approximate location from IP address
-      // fields= parameter also asks for "mobile" flag: true = mobile carrier data, false = broadband/WiFi ISP
-      const response = await fetch(`http://ip-api.com/json/${ip}?fields=status,country,regionName,city,isp,mobile`);
+      const response = await fetch(`http://ip-api.com/json/${ip}?fields=status,country,regionName,city,lat,lon,isp,mobile`);
       const ipData = await response.json();
       locationInfo = {
         country: ipData.country || 'Unknown',
         state: ipData.regionName || 'Unknown',
         city: ipData.city || 'Unknown',
+        lat: ipData.lat || null,
+        lon: ipData.lon || null,
         isp: ipData.isp || 'Unknown',
         connectionType: ipData.mobile ? 'Mobile Data' : 'WiFi/Broadband',
       };
@@ -100,10 +97,10 @@ app.post('/track', async (req, res) => {
       country: locationInfo.country,
       state: locationInfo.state,
       city: locationInfo.city,
-      lat: lat || null,
-      lon: lon || null,
-      source,              // 'GPS' হলে খুব নির্ভুল, 'IP (approx)' হলে আনুমানিক
-      connectionType: locationInfo.connectionType || 'N/A',  // 'Mobile Data' বা 'WiFi/Broadband' — reliability বোঝার জন্য
+      lat: lat || locationInfo.lat || null,
+      lon: lon || locationInfo.lon || null,
+      source,
+      connectionType: locationInfo.connectionType || 'N/A',
       isp: locationInfo.isp || null,
       product: product || null,
       timestamp: new Date().toISOString(),
