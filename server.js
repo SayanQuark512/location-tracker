@@ -70,23 +70,27 @@ app.post('/track', async (req, res) => {
       // GPS coordinates were sent by the browser (user allowed permission) — most accurate
       try {
         locationInfo = await reverseGeocode(lat, lon);
+        locationInfo.connectionType = 'N/A (GPS is accurate regardless)';
         source = 'GPS';
       } catch {
-        locationInfo = { country: 'Unknown', state: 'Unknown', city: 'Unknown' };
+        locationInfo = { country: 'Unknown', state: 'Unknown', city: 'Unknown', connectionType: 'N/A' };
         source = 'GPS (lookup failed)';
       }
     } else if (ip && ip !== '127.0.0.1' && ip !== '::1') {
       // Fallback: approximate location from IP address
-      const response = await fetch(`http://ip-api.com/json/${ip}`);
+      // fields= parameter also asks for "mobile" flag: true = mobile carrier data, false = broadband/WiFi ISP
+      const response = await fetch(`http://ip-api.com/json/${ip}?fields=status,country,regionName,city,isp,mobile`);
       const ipData = await response.json();
       locationInfo = {
         country: ipData.country || 'Unknown',
         state: ipData.regionName || 'Unknown',
         city: ipData.city || 'Unknown',
+        isp: ipData.isp || 'Unknown',
+        connectionType: ipData.mobile ? 'Mobile Data' : 'WiFi/Broadband',
       };
       source = 'IP (approx)';
     } else {
-      locationInfo = { country: 'Unknown', state: 'Unknown', city: 'Unknown' };
+      locationInfo = { country: 'Unknown', state: 'Unknown', city: 'Unknown', isp: 'Unknown', connectionType: 'Unknown' };
       source = 'Unknown';
     }
 
@@ -99,6 +103,8 @@ app.post('/track', async (req, res) => {
       lat: lat || null,
       lon: lon || null,
       source,              // 'GPS' হলে খুব নির্ভুল, 'IP (approx)' হলে আনুমানিক
+      connectionType: locationInfo.connectionType || 'N/A',  // 'Mobile Data' বা 'WiFi/Broadband' — reliability বোঝার জন্য
+      isp: locationInfo.isp || null,
       product: product || null,
       timestamp: new Date().toISOString(),
     });
