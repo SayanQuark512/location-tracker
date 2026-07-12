@@ -39,7 +39,7 @@
 
   <h2>সাম্প্রতিক ভিজিট</h2>
   <table>
-    <thead><tr><th>সময়</th><th>রাজ্য</th><th>শহর</th><th>Source</th><th>Connection</th><th>নির্ভরযোগ্যতা</th><th>প্রোডাক্ট</th><th>IP</th></tr></thead>
+    <thead><tr><th>সময়</th><th>রাজ্য</th><th>শহর</th><th>Source</th><th>Lat, Lon</th><th>Connection</th><th>নির্ভরযোগ্যতা</th><th>প্রোডাক্ট</th><th>IP</th></tr></thead>
     <tbody id="recentBody"></tbody>
   </table>
 
@@ -75,6 +75,7 @@ async function loadStats() {
       <td>${v.state}</td>
       <td>${v.city}</td>
       <td>${v.source === 'GPS' ? '🎯 GPS' : '📡 IP'}</td>
+      <td>${v.lat && v.lon ? `${v.lat}, ${v.lon}` : '-'}</td>
       <td>${v.connectionType || '-'}</td>
       <td style="color:${color}; font-weight:600">${reliability}</td>
       <td>${v.product || '-'}</td>
