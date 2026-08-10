@@ -40,6 +40,32 @@ function getClientIp(req) {
   return ip;
 }
 
+// ---------- Helper: send Telegram notification (fire-and-forget, won't block tracking) ----------
+async function sendTelegramNotification(visit) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+
+  if (!token || !chatId) return;
+
+  const message =
+    `🔔 নতুন ভিজিট!\n` +
+    `📍 ${visit.city}, ${visit.state}\n` +
+    `${visit.source === 'GPS' ? '🎯' : '📡'} Source: ${visit.source}\n` +
+    `📶 Connection: ${visit.connectionType}\n` +
+    `🛍️ Product: ${visit.product || 'N/A'}\n` +
+    `🌐 IP: ${visit.ip}`;
+
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text: message }),
+    });
+  } catch (err) {
+    console.error('Telegram notification failed:', err);
+  }
+}
+
 // ---------- Helper: reverse-geocode GPS lat/lon into city/state (free, no API key) ----------
 async function reverseGeocode(lat, lon) {
   const response = await fetch(
@@ -92,7 +118,7 @@ app.post('/track', async (req, res) => {
     }
 
     const visits = loadVisits();
-    visits.push({
+    const newVisit = {
       ip,
       country: locationInfo.country,
       state: locationInfo.state,
@@ -104,8 +130,11 @@ app.post('/track', async (req, res) => {
       isp: locationInfo.isp || null,
       product: product || null,
       timestamp: new Date().toISOString(),
-    });
+    };
+    visits.push(newVisit);
     saveVisits(visits);
+
+    sendTelegramNotification(newVisit);
 
     res.json({ success: true });
   } catch (err) {
